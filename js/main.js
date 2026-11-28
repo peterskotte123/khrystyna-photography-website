@@ -300,6 +300,24 @@
       if (btn) { btn.disabled = false; btn.textContent = btn.dataset.label || 'Send Inquiry'; }
     });
   });
+  // Every inquiry must carry a way to reach the person: a real email or a phone number.
+  // The fields are marked required in the HTML; this holds even if a page loses that attribute.
+  // It runs before each form's own submit handler, so nothing is sent when it stops a submit.
+  document.addEventListener('submit', function (e) {
+    const f = e.target;
+    if (!f || !f.action || String(f.action).indexOf('formspree.io') === -1) return;
+    const em = f.querySelector('[name="email"]'), ph = f.querySelector('[name="phone"]');
+    if (!em && !ph) return;
+    const okEmail = em && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em.value.trim());
+    const okPhone = ph && ph.value.replace(/\D/g, '').length >= 7;
+    if (okEmail || okPhone) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const el = ph || em;
+    el.setCustomValidity('Please add a phone number or an email so we can reach you.');
+    el.reportValidity();
+    el.addEventListener('input', function () { el.setCustomValidity(''); }, { once: true });
+  }, true);
   window.ksSend = function (form) {
     if (form.dataset.sending) return;
     form.dataset.sending = '1';
