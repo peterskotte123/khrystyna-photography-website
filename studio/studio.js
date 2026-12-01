@@ -166,32 +166,34 @@
     'Proposal': 'Should I stay hidden until the moment, or will they know photos are happening?',
     'Engagement': 'Do you have a location in mind, or would you like my favorite spots?'
   };
-  // The conversation steps from the lead playbook. [Brackets] are for her to fill in; prices are never filled in for her.
+  // The conversation steps from the lead playbook. Each is filled in for the lead so she has as little as possible to
+  // type; [brackets] are only for things that are hers to decide (hours, price). Prices are never filled in for her.
   // next = days until the next follow-up once this one is sent (null = the last one: clear the date, mark No reply).
   var SCRIPTS = [
-    { id: 'first', label: 'First reply', next: 1, text: function (c) {
+    { id: 'first', label: 'First message', when: 'A new lead you have not written to yet.', next: 1, text: function (c) {
       return 'Hi ' + c.name + '! This is Khrystyna Skotte. ' + c.congrats + " I'd love to photograph your " + c.job + (c.date ? ' on ' + c.date : '') + '.' +
-        '\n\nFor [hours] of coverage my rate is [price]. That includes [what they get].' +
-        '\n\nHere is a recent ' + c.job + ' so you can see what yours would look like: [gallery link]' +
+        '\n\nFor [hours] of coverage my rate is [price]. That includes professionally edited, high-resolution photos in a private online gallery.' +
+        '\n\nHere is some of my recent work so you can see what yours would look like: ' + c.link +
         '\n\nOne question so I can plan it properly: ' + c.question +
         "\n\nIf it's easier, I can call you for 10 minutes today or tomorrow. What time works?"; } },
-    { id: 'day1', label: 'Follow-up 1 (day 1)', next: 2, text: function (c) {
-      return 'Hi ' + c.name + '! I was editing a ' + c.job + ' from [place] and thought of you: [link]. Any questions ' + (c.date ? 'about ' + c.date + ' ' : '') + 'I can answer?'; } },
-    { id: 'day3', label: 'Follow-up 2 (day 3)', next: 4, text: function (c) {
+    { id: 'day1', label: 'No answer: next day', when: 'They did not answer your first message. Send this the next day.', next: 2, text: function (c) {
+      return 'Hi ' + c.name + '! I wanted to share a few more recent photos so you can picture yours: https://www.khrystynaskotte.com/portfolio\n\nAny questions ' + (c.date ? 'about ' + c.date + ' ' : '') + 'I can answer?'; } },
+    { id: 'day3', label: 'No answer: day 3', when: 'Still no answer two days after that.', next: 4, text: function (c) {
       return 'Hi ' + c.name + ", I'm setting my " + (c.month || 'next few weeks') + ' calendar this week. Would you like me to pencil in ' + (c.date || 'a date') + ' for you while you decide?'; } },
-    { id: 'day7', label: 'Last follow-up (day 7)', next: null, text: function (c) {
+    { id: 'day7', label: 'No answer: day 7 (last one)', when: 'Still no answer after a week. This is the last message. The lead is then marked No reply.', next: null, text: function (c) {
       return 'Hi ' + c.name + ", I haven't heard back, so I'll assume plans changed and " + (c.date ? 'release ' + c.date : 'close out your inquiry') + ". If you still need a photographer, just reply and I'll take care of you. " + (c.wedding ? 'Congratulations again!' : 'All the best!'); } },
-    { id: 'quotes', label: 'They are comparing quotes', next: 2, text: function (c) {
-      return "Totally understand, it's a big decision. So I can make comparing easy: what matters most to you, the price, the style of the photos, or how the day runs?" +
-        '\n\nTwo things that may help: a ' + c.job + ' I shot recently [gallery link], and what [past client] said afterward: "[one line from a review]"' +
-        '\n\nI can hold ' + (c.date || 'your date') + ' for you until [day] with no obligation. Want me to do that?'; } },
-    { id: 'price1', label: 'They asked for a lower price', next: 1, text: function () { return 'Thank you, that means a lot! What budget were you hoping to stay near?'; } },
-    { id: 'price2', label: 'They named a budget', next: 2, text: function () {
-      return "I can't do [full package] for [their number], but here is what I can do for it: [shorter coverage]. You still get [what stays the same]." +
-        "\n\nIf you'd rather keep the full [hours], I can do [price] if we get the contract signed by [day]. Which would you prefer?"; } },
-    { id: 'yes', label: 'They said yes', next: 1, text: function (c) {
-      return "Wonderful, I'm so excited to work with you! To lock in " + (c.date || 'your date') + " I need two things: a signed contract and a [retainer amount] retainer. The balance is due [when]. What's the best email? I'll send both within the hour."; } }
+    { id: 'quotes', label: 'They said "I need to think"', when: 'Also for "we are comparing quotes" or "I will talk to my fiance".', next: 2, text: function (c) {
+      return "Totally understand, it's a big decision. What matters most to you: the price, the style of the photos, or how the day runs?" +
+        "\n\nI'm happy to send a few reviews from past " + (c.wedding ? 'couples' : 'clients') + ', or call you for 10 minutes to answer anything.' +
+        '\n\nI can hold ' + (c.date || 'your date') + ' for you until ' + c.holdDay + ' with no obligation. Want me to do that?'; } },
+    { id: 'price1', label: 'They asked for a lower price', when: 'Ask their budget before you offer a new price.', next: 1, text: function () { return 'Thank you, that means a lot! What budget were you hoping to stay near?'; } },
+    { id: 'price2', label: 'They told you their budget', when: 'Offer less time for their budget, or your price with a day to sign by.', next: 2, text: function (c) {
+      return "I can't do [hours] for [their budget], but here is what I can do for it: [shorter option]." +
+        "\n\nIf you'd rather keep the full [hours], I can do [price] if we get the contract signed by " + c.holdDay + '. Which would you prefer?'; } },
+    { id: 'yes', label: 'They said yes', when: 'They want to book. Send this right away, then the contract within the hour.', next: 1, text: function (c) {
+      return "Wonderful, I'm so excited to work with you! To lock in " + (c.date || 'your date') + " I need two things: a signed contract and a 50% retainer. The balance is due on the day. What's the best email? I'll send both within the hour."; } }
   ];
+  var PAGE = { 'Courthouse Wedding': 'courthouse-wedding', 'Elopement': 'elopements', 'Wedding': 'weddings', 'Proposal': 'proposals', 'Engagement': 'engagement-session', 'Maternity': 'maternity' };
   function scriptContext(l) {
     var iso = isoDate(l.event_date), cat = l.category || 'Other', wedding = ['Courthouse Wedding', 'Elopement', 'Wedding', 'Proposal', 'Engagement'].indexOf(cat) > -1;
     var first = String(l.name || '').trim().split(/\s+/)[0] || 'there';
@@ -199,7 +201,9 @@
       congrats: wedding ? 'Congratulations!' : cat === 'Maternity' ? 'Congratulations on your pregnancy!' : 'Thank you so much for reaching out!',
       question: QUESTION[cat] || 'How many people, and what is the one photo you most want to walk away with?',
       date: iso && iso >= today() ? new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '',
-      month: iso && iso >= today() ? new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'long' }) : '' };
+      month: iso && iso >= today() ? new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'long' }) : '',
+      link: 'https://www.khrystynaskotte.com/' + (PAGE[cat] || 'portfolio'),
+      holdDay: new Date(addDays(2) + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long' }) };
   }
   // Which step is next: by how many texts she has sent when we can see them, else by whether she logged a contact.
   function nextStep(l) {
@@ -215,20 +219,23 @@
     var c = scriptContext(l), tel = l.origin === 'Thumbtack' ? '' : digits(l.phone);
     var pick = el('select', { 'aria-label': 'Which message' }); SCRIPTS.forEach(function (s) { option(pick, s.id, s.label); }); pick.value = nextStep(l);
     var box = el('textarea', { class: 'scripttext', 'aria-label': 'Suggested message' });
+    var hint = el('p', { class: 'muted small' });
     var sms = tel ? el('a', { class: 'btn ghost', text: 'Text it' }) : null;
     var copy = el('button', { type: 'button', class: 'btn ghost', text: 'Copy' }), sent = el('button', { type: 'button', class: 'btn', text: 'I sent it' }), said = el('span', { class: 'saved', role: 'status' });
     function cur() { return SCRIPTS.filter(function (s) { return s.id === pick.value; })[0]; }
     function link() { if (sms) sms.setAttribute('href', 'sms:' + tel + '?&body=' + encodeURIComponent(box.value)); }
-    function fill() { box.value = cur().text(c); box.rows = Math.min(16, Math.max(3, Math.ceil(box.value.length / 30) + (box.value.match(/\n/g) || []).length)); said.textContent = ''; link(); }
+    function fill() { box.value = cur().text(c); hint.textContent = 'Use when: ' + cur().when; box.rows = Math.min(16, Math.max(3, Math.ceil(box.value.length / 30) + (box.value.match(/\n/g) || []).length)); said.textContent = ''; link(); }
     pick.addEventListener('change', fill); box.addEventListener('input', link);
     copy.addEventListener('click', function () { copyText(box.value, function () { said.textContent = 'Copied.'; }); });
     sent.addEventListener('click', function () {
       if (/\[[^\]]+\]/.test(box.value) && !window.confirm('The message still has [brackets] to fill in. Mark it as sent anyway?')) return;
+      // Logged so reply and booking rates can be compared before and after these scripts. Never blocks the save.
+      sb.from('lead_script_log').insert({ lead_key: String(l.lead_key), script: cur().id }).then(function () {}, function () {});
       onSent(cur());
     });
     fill();
-    return el('div', { class: 'script' }, [el('label', { text: 'Suggested message' }), pick, box,
-      el('p', { class: 'muted small', text: 'Fill in the [brackets] and check the date before sending. "I sent it" sets Last contacted to today and the next connect date.' }),
+    return el('div', { class: 'script' }, [el('label', { text: 'Suggested message' }), pick, hint, box,
+      el('p', { class: 'muted small', text: 'Change anything you like and fill in the [brackets]. Send it, then tap "I sent it" so Studio reminds you when to write again.' }),
       el('div', { class: 'save' }, [copy, sms, sent, said])]);
   }
   function threadBox(l) {
