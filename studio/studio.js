@@ -17,7 +17,7 @@
     { id: 'closed', label: 'Closed', test: function (l) { return CLOSED.indexOf(l.status) > -1; } },
     { id: 'all', label: 'All', test: function () { return true; } }
   ];
-  var state = { leads: [], other: [], filter: 'action', open: {} };
+  var state = { leads: [], other: [], texts: {}, filter: 'action', open: {} };
 
   function el(tag, attrs, kids) {
     var n = document.createElement(tag);
@@ -70,11 +70,14 @@
     return Promise.all([
       sb.from('crm_users').select('user_id').limit(1),
       sb.from('pipeline').select('*').order('received_pt', { ascending: false }),
-      sb.from('offline_bookings').select('*').order('id', { ascending: false })
+      sb.from('offline_bookings').select('*').order('id', { ascending: false }),
+      sb.from('lead_text_summary').select('*')
     ]).then(function (r) {
       if (r[0].error || !r[0].data || !r[0].data.length) { show('denied'); return; }
       if (r[1].error || r[2].error) { show('app'); say('appMsg', 'Could not load the leads. Check the connection and reload.', true); return; }
       state.leads = r[1].data; state.other = r[2].data;
+      // Her texts with website leads, copied from Messages on her Mac. Missing is fine: the cards just show less.
+      state.texts = {}; if (!r[3].error && r[3].data) r[3].data.forEach(function (t) { state.texts[t.phone10] = t; });
       // The reminder: the first load of a visit opens on the people she set a connect date for, if any are due.
       if (!state.loaded && state.leads.some(isDue)) state.filter = 'due';
       state.loaded = true;
@@ -139,8 +142,109 @@
     return { text: 'Event ' + niceDate(iso) + ' (' + d + (d === 1 ? ' day' : ' days') + ')', soon: d <= 14 };
   }
 
+  // One line about the text thread: who wrote last and when, or that they never answered.
+  function textNote(l) {
+    var t = textsFor(l); if (!t) return null;
+    var day = function (v) { return niceDate(new Date(new Date(v).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)); };
+    if (!t.from_me) return el('span', { class: 'soon', text: 'They texted ' + day(t.last_at) + ', no reply from you yet' });
+    if (!t.from_lead) return el('span', { text: 'No answer to your ' + (t.from_me === 1 ? 'text' : t.from_me + ' texts') + ', last ' + day(t.last_sent_at) });
+    return t.last_from_me ? el('span', { text: 'You texted last, ' + day(t.last_at) }) : el('span', { class: 'soon', text: 'They texted last, ' + day(t.last_at) });
+  }
+
   function option(sel, value, label) { sel.appendChild(el('option', { value: value, text: label })); }
   function field(label, control, cls) { return el('div', { class: 'field' + (cls ? ' ' + cls : '') }, [el('label', { text: label }), control]); }
+
+  // ---------- texts and suggested messages ----------
+  function p10(l) { var d = String(l.phone || '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; }
+  function textsFor(l) { return l.origin === 'Thumbtack' ? null : (state.texts[p10(l)] || null); }
+  function addDays(n) { var d = new Date(Date.parse(today() + 'T12:00:00') + n * 86400000); return d.toISOString().slice(0, 10); }
+  var JOBWORD = { 'Courthouse Wedding': 'courthouse wedding', 'Elopement': 'elopement', 'Wedding': 'wedding', 'Proposal': 'proposal', 'Engagement': 'engagement session', 'Maternity': 'maternity session', 'Portrait or Family': 'family session', 'Event': 'event' };
+  var QUESTION = {
+    'Courthouse Wedding': 'Is it just the ceremony, or would you like portraits around the courthouse or by the water after?',
+    'Elopement': 'Have you picked a spot yet, or would you like my three favorite locations?',
+    'Wedding': 'What is the venue, and what time does the ceremony start?',
+    'Proposal': 'Should I stay hidden until the moment, or will they know photos are happening?',
+    'Engagement': 'Do you have a location in mind, or would you like my favorite spots?'
+  };
+  // The conversation steps from the lead playbook. [Brackets] are for her to fill in; prices are never filled in for her.
+  // next = days until the next follow-up once this one is sent (null = the last one: clear the date, mark No reply).
+  var SCRIPTS = [
+    { id: 'first', label: 'First reply', next: 1, text: function (c) {
+      return 'Hi ' + c.name + '! This is Khrystyna Skotte. ' + c.congrats + " I'd love to photograph your " + c.job + (c.date ? ' on ' + c.date : '') + '.' +
+        '\n\nFor [hours] of coverage my rate is [price]. That includes [what they get].' +
+        '\n\nHere is a recent ' + c.job + ' so you can see what yours would look like: [gallery link]' +
+        '\n\nOne question so I can plan it properly: ' + c.question +
+        "\n\nIf it's easier, I can call you for 10 minutes today or tomorrow. What time works?"; } },
+    { id: 'day1', label: 'Follow-up 1 (day 1)', next: 2, text: function (c) {
+      return 'Hi ' + c.name + '! I was editing a ' + c.job + ' from [place] and thought of you: [link]. Any questions ' + (c.date ? 'about ' + c.date + ' ' : '') + 'I can answer?'; } },
+    { id: 'day3', label: 'Follow-up 2 (day 3)', next: 4, text: function (c) {
+      return 'Hi ' + c.name + ", I'm setting my " + (c.month || 'next few weeks') + ' calendar this week. Would you like me to pencil in ' + (c.date || 'a date') + ' for you while you decide?'; } },
+    { id: 'day7', label: 'Last follow-up (day 7)', next: null, text: function (c) {
+      return 'Hi ' + c.name + ", I haven't heard back, so I'll assume plans changed and " + (c.date ? 'release ' + c.date : 'close out your inquiry') + ". If you still need a photographer, just reply and I'll take care of you. " + (c.wedding ? 'Congratulations again!' : 'All the best!'); } },
+    { id: 'quotes', label: 'They are comparing quotes', next: 2, text: function (c) {
+      return "Totally understand, it's a big decision. So I can make comparing easy: what matters most to you, the price, the style of the photos, or how the day runs?" +
+        '\n\nTwo things that may help: a ' + c.job + ' I shot recently [gallery link], and what [past client] said afterward: "[one line from a review]"' +
+        '\n\nI can hold ' + (c.date || 'your date') + ' for you until [day] with no obligation. Want me to do that?'; } },
+    { id: 'price1', label: 'They asked for a lower price', next: 1, text: function () { return 'Thank you, that means a lot! What budget were you hoping to stay near?'; } },
+    { id: 'price2', label: 'They named a budget', next: 2, text: function () {
+      return "I can't do [full package] for [their number], but here is what I can do for it: [shorter coverage]. You still get [what stays the same]." +
+        "\n\nIf you'd rather keep the full [hours], I can do [price] if we get the contract signed by [day]. Which would you prefer?"; } },
+    { id: 'yes', label: 'They said yes', next: 1, text: function (c) {
+      return "Wonderful, I'm so excited to work with you! To lock in " + (c.date || 'your date') + " I need two things: a signed contract and a [retainer amount] retainer. The balance is due [when]. What's the best email? I'll send both within the hour."; } }
+  ];
+  function scriptContext(l) {
+    var iso = isoDate(l.event_date), cat = l.category || 'Other', wedding = ['Courthouse Wedding', 'Elopement', 'Wedding', 'Proposal', 'Engagement'].indexOf(cat) > -1;
+    var first = String(l.name || '').trim().split(/\s+/)[0] || 'there';
+    return { name: first.charAt(0).toUpperCase() + first.slice(1), job: JOBWORD[cat] || 'session', wedding: wedding,
+      congrats: wedding ? 'Congratulations!' : cat === 'Maternity' ? 'Congratulations on your pregnancy!' : 'Thank you so much for reaching out!',
+      question: QUESTION[cat] || 'How many people, and what is the one photo you most want to walk away with?',
+      date: iso && iso >= today() ? new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '',
+      month: iso && iso >= today() ? new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'long' }) : '' };
+  }
+  // Which step is next: by how many texts she has sent when we can see them, else by whether she logged a contact.
+  function nextStep(l) {
+    var t = textsFor(l), n = t ? t.from_me : (l.last_contact_at || l.last_reply_sent_on ? 1 : 0);
+    return n === 0 ? 'first' : n === 1 ? 'day1' : n === 2 ? 'day3' : 'day7';
+  }
+  function copyText(text, done) {
+    function fallback() { var a = el('textarea', {}); a.value = text; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(a); done(); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  }
+  // The suggested message for this lead, editable, with Copy, Text it, and Sent (which sets the next connect date).
+  function scriptBox(l, onSent) {
+    var c = scriptContext(l), tel = l.origin === 'Thumbtack' ? '' : digits(l.phone);
+    var pick = el('select', { 'aria-label': 'Which message' }); SCRIPTS.forEach(function (s) { option(pick, s.id, s.label); }); pick.value = nextStep(l);
+    var box = el('textarea', { class: 'scripttext', 'aria-label': 'Suggested message' });
+    var sms = tel ? el('a', { class: 'btn ghost', text: 'Text it' }) : null;
+    var copy = el('button', { type: 'button', class: 'btn ghost', text: 'Copy' }), sent = el('button', { type: 'button', class: 'btn', text: 'I sent it' }), said = el('span', { class: 'saved', role: 'status' });
+    function cur() { return SCRIPTS.filter(function (s) { return s.id === pick.value; })[0]; }
+    function link() { if (sms) sms.setAttribute('href', 'sms:' + tel + '?&body=' + encodeURIComponent(box.value)); }
+    function fill() { box.value = cur().text(c); box.rows = Math.min(16, Math.max(3, Math.ceil(box.value.length / 30) + (box.value.match(/\n/g) || []).length)); said.textContent = ''; link(); }
+    pick.addEventListener('change', fill); box.addEventListener('input', link);
+    copy.addEventListener('click', function () { copyText(box.value, function () { said.textContent = 'Copied.'; }); });
+    sent.addEventListener('click', function () {
+      if (/\[[^\]]+\]/.test(box.value) && !window.confirm('The message still has [brackets] to fill in. Mark it as sent anyway?')) return;
+      onSent(cur());
+    });
+    fill();
+    return el('div', { class: 'script' }, [el('label', { text: 'Suggested message' }), pick, box,
+      el('p', { class: 'muted small', text: 'Fill in the [brackets] and check the date before sending. "I sent it" sets Last contacted to today and the next connect date.' }),
+      el('div', { class: 'save' }, [copy, sms, sent, said])]);
+  }
+  function threadBox(l) {
+    var t = textsFor(l); if (!t) return null;
+    var list = el('div', { class: 'thread' }, [el('p', { class: 'muted small', text: 'Loading texts...' })]);
+    sb.from('lead_texts').select('from_me,body,sent_at').eq('phone10', t.phone10).order('sent_at', { ascending: true }).limit(200).then(function (r) {
+      list.textContent = '';
+      if (r.error || !r.data) { list.appendChild(el('p', { class: 'muted small', text: 'Could not load the texts.' })); return; }
+      r.data.forEach(function (m) {
+        var when = new Date(m.sent_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        list.appendChild(el('div', { class: 'bubble ' + (m.from_me ? 'me' : 'them') }, [el('span', { class: 'when', text: (m.from_me ? 'You' : 'Them') + ', ' + when }), el('span', { text: m.body || '[empty]' })]));
+      });
+      list.scrollTop = list.scrollHeight;
+    });
+    return el('div', { class: 'threadwrap' }, [el('label', { text: 'Texts (' + t.messages + ')' }), list]);
+  }
 
   function leadCard(l, booked) {
     var clash = clashFor(l, booked || {});
@@ -155,6 +259,7 @@
       ago !== null ? el('span', { text: ago === 0 ? 'Inquired today' : 'Inquired ' + ago + (ago === 1 ? ' day ago' : ' days ago') }) : null,
       l.contact_method ? el('span', { text: 'Prefers ' + String(l.contact_method).toLowerCase() }) : null,
       l.origin === 'Thumbtack' && l.last_contact_at ? el('span', { text: 'You messaged ' + niceDate(l.last_contact_at) }) : null,
+      textNote(l),
       l.status === 'Booked' && Number(l.amount) ? el('span', { text: money(l.amount) }) : null
     ]);
     var card = el('details', { class: 'card' }, [el('summary', {}, [
@@ -210,8 +315,15 @@
         renderTiles(); renderChips(); renderList(); renderUpcoming(); renderByJob();
       });
     });
+    var open = l.status !== 'Booked' && CLOSED.indexOf(l.status) === -1;
+    var script = open ? scriptBox(l, function (s) {
+      var soonEvent = isoDate(l.event_date) && daysBetween(today(), isoDate(l.event_date)) <= 14;
+      contact.value = today();
+      if (s.next === null) { follow.value = ''; status.value = 'No reply'; } else follow.value = addDays(soonEvent ? 1 : s.next);
+      if (form.requestSubmit) form.requestSubmit(); else save.click();
+    }) : null;
     return el('div', { class: 'body' }, [actions, facts, l.message ? el('p', { class: 'message', text: l.message }) : null,
-      tt && l.last_message ? el('p', { class: 'message last', text: 'Latest message, from ' + (l.last_message_from === 'Business' ? 'you' : 'the customer') + ':\n' + l.last_message }) : null, form]);
+      tt && l.last_message ? el('p', { class: 'message last', text: 'Latest message, from ' + (l.last_message_from === 'Business' ? 'you' : 'the customer') + ':\n' + l.last_message }) : null, threadBox(l), script, form]);
   }
 
   function renderList() {
@@ -352,7 +464,7 @@
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
     b.addEventListener('click', function () {
       Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.setAttribute('aria-selected', String(x === b)); });
-      ['leads', 'upcoming', 'other', 'byjob'].forEach(function (t) { $('tab-' + t).hidden = t !== b.dataset.tab; });
+      ['leads', 'upcoming', 'other', 'byjob', 'guide'].forEach(function (t) { $('tab-' + t).hidden = t !== b.dataset.tab; });
     });
   });
 

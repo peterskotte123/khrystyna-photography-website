@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Lato:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/variables.css">
-  <link rel="stylesheet" href="/studio/studio.css?v=2">
+  <link rel="stylesheet" href="/studio/studio.css?v=3">
 </head>
 <body>
   <main id="login" class="login" hidden>
@@ -38,6 +38,7 @@
       <button role="tab" data-tab="upcoming" aria-selected="false">Upcoming shoots</button>
       <button role="tab" data-tab="other" aria-selected="false">Other bookings</button>
       <button role="tab" data-tab="byjob" aria-selected="false">By job type</button>
+      <button role="tab" data-tab="guide" aria-selected="false">How to reply</button>
     </nav>
 
     <section id="tab-leads">
@@ -67,6 +68,89 @@
     </section>
 
     <section id="tab-byjob" hidden><div id="byJob"></div></section>
+    <section id="tab-guide" class="guide" hidden>
+      <p>You answer fast and you are kind. Keep that. The problem comes after your first message: many people stop answering, and the follow-up comes late. These five steps fix that.</p>
+      <ol class="steps">
+        <li><b>First message:</b> end with one question.</li>
+        <li><b>No answer:</b> follow up three times. Next day, day 3, day 7.</li>
+        <li><b>"I need to think":</b> ask what matters most to them.</li>
+        <li><b>"Can you do a lower price?":</b> ask their budget first.</li>
+        <li><b>"Yes!":</b> send the contract within one hour.</li>
+      </ol>
+      <p class="muted small">Open any lead to find these messages already written for that person, under "Suggested message". Anything in [brackets] is for you to fill in.</p>
+
+      <h2>Step 1: First message</h2>
+      <p class="tag">Instead of this</p>
+      <p class="say old">My rate is $500 for one hour or $1,000 for two hours. Let me know if either option works for you!</p>
+      <p class="tag">Send this</p>
+      <p class="say">Hi [name]! This is Khrystyna Skotte. Congratulations! I'd love to photograph your [wedding] on [date].
+
+For [hours] of coverage my rate is [price]. That includes [what they get].
+
+Here is a recent [wedding] so you can see what yours would look like: [link]
+
+One question so I can plan it properly: [question]
+
+If it's easier, I can call you for 10 minutes today or tomorrow. What time works?</p>
+      <p><b>Why:</b> a question is easy to answer. "Let me know" is easy to ignore.</p>
+      <p>Keep it short: one or two prices, one link, one question.</p>
+      <p class="tag">The question to ask</p>
+      <dl class="pairs">
+        <dt>Courthouse wedding</dt><dd>Is it just the ceremony, or would you like portraits around the courthouse or by the water after?</dd>
+        <dt>Elopement</dt><dd>Have you picked a spot yet, or would you like my three favorite locations?</dd>
+        <dt>Wedding</dt><dd>What is the venue, and what time does the ceremony start?</dd>
+        <dt>Proposal</dt><dd>Should I stay hidden until the moment, or will they know photos are happening?</dd>
+        <dt>Family or event</dt><dd>How many people, and what is the one photo you most want?</dd>
+      </dl>
+
+      <h2>Step 2: No answer</h2>
+      <p class="tag">Instead of this</p>
+      <p class="say old">I wanted to see if you're still interested in my services :)</p>
+      <p class="tag">Send these, one at a time</p>
+      <dl class="pairs">
+        <dt>Next day</dt><dd>Hi [name]! I was editing a [wedding] from [place] and thought of you: [link]. Any questions about [date] I can answer?</dd>
+        <dt>Day 3</dt><dd>Hi [name], I'm setting my [month] calendar this week. Would you like me to pencil in [date] for you while you decide?</dd>
+        <dt>Day 7</dt><dd>Hi [name], I haven't heard back, so I'll assume plans changed and release [date]. If you still need a photographer, just reply and I'll take care of you. Congratulations again!</dd>
+      </dl>
+      <p><b>Why:</b> each message gives them something new. "Are you still interested?" gives them nothing to say but no.</p>
+      <p>After day 7, stop. The lead is marked "No reply".</p>
+
+      <h2>Step 3: "I need to think"</h2>
+      <p>This is also for "we're comparing quotes" and "I'll talk to my fiance".</p>
+      <p class="tag">Instead of this</p>
+      <p class="say old">Of course, keep me updated!</p>
+      <p class="tag">Send this</p>
+      <p class="say">Totally understand, it's a big decision. What matters most to you: the price, the style of the photos, or how the day runs?
+
+Two things that may help: a [wedding] I shot recently [link], and what [past client] said afterward: "[one line from a review]"
+
+I can hold [date] for you until [day] with no obligation. Want me to do that?</p>
+      <p><b>Why:</b> "keep me updated" ends the conversation. A question keeps it going.</p>
+
+      <h2>Step 4: "Can you do a lower price?"</h2>
+      <p class="tag">Instead of this</p>
+      <p class="say old">Giving a lower price right away.</p>
+      <p class="tag">Send this first</p>
+      <p class="say">Thank you, that means a lot! What budget were you hoping to stay near?</p>
+      <p class="tag">Then, when they tell you</p>
+      <p class="say">I can't do [full package] for [their number], but here is what I can do for it: [shorter coverage]. You still get [what stays the same].
+
+If you'd rather keep the full [hours], I can do [price] if we get the contract signed by [day]. Which would you prefer?</p>
+      <p><b>Why:</b> when the price goes down, something else changes too. Less time, or a day to sign by.</p>
+
+      <h2>Step 5: "Yes!"</h2>
+      <p class="tag">Instead of this</p>
+      <p class="say old">Sending the contract the next day.</p>
+      <p class="tag">Send this right away</p>
+      <p class="say">Wonderful, I'm so excited to work with you! To lock in [date] I need two things: a signed contract and a [retainer amount] retainer. The balance is due [when]. What's the best email? I'll send both within the hour.</p>
+      <p class="tag">After you send the contract</p>
+      <p class="say">Just sent the contract and the retainer link to [email]. It takes about three minutes. I'm holding [date] for you until [tomorrow evening].</p>
+      <p><b>Why:</b> one client had to ask the next day where her contract was. Someone still comparing may not wait.</p>
+
+      <h2>One more thing: call first</h2>
+      <p>When a new lead comes in, call within a few minutes. If they don't pick up, send the first message.</p>
+      <p>One person wrote that she chose "another photographer who contacted me first".</p>
+    </section>
     <p id="appMsg" class="msg" role="status"></p>
   </div>
 
@@ -77,6 +161,6 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
-  <script src="/studio/studio.js?v=7"></script>
+  <script src="/studio/studio.js?v=8"></script>
 </body>
 </html>
