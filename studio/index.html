@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Lato:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/variables.css">
-  <link rel="stylesheet" href="/studio/studio.css?v=3">
+  <link rel="stylesheet" href="/studio/studio.css?v=4">
 </head>
 <body>
   <main id="login" class="login" hidden>
@@ -39,6 +39,7 @@
       <button role="tab" data-tab="other" aria-selected="false">Other bookings</button>
       <button role="tab" data-tab="byjob" aria-selected="false">By job type</button>
       <button role="tab" data-tab="guide" aria-selected="false">How to reply</button>
+      <button role="tab" data-tab="biz" aria-selected="false">Businesses</button>
     </nav>
 
     <section id="tab-leads">
@@ -159,6 +160,19 @@ If you'd rather keep the full [hours], I can do [price] if we get the contract s
       <p>When a new lead comes in, call within a few minutes. If they don't pick up, send the first message.</p>
       <p>One person wrote that she chose "another photographer who contacted me first".</p>
     </section>
+    <section id="tab-biz" hidden>
+      <p class="muted small">Local businesses to approach for photos and video. These are not leads: nobody here has contacted you, and none of them count in the lead numbers. The number is a score out of 100: how much they need it, whether they can pay, whether now is a good time, and how easy they are to reach. Higher is better. Open one to see why, then set the status when you contact them.</p>
+      <div class="filters">
+        <div id="bizChips" class="chips" role="group" aria-label="Filter businesses"></div>
+        <div class="row">
+          <select id="bSource" aria-label="Where it came from"><option value="">All sources</option><option value="Liquor licence">Opening or new owner (liquor licence)</option><option value="Target list">Open now (reviewed list)</option><option value="New on Google Maps">New on Google Maps</option></select>
+          <select id="bArea" aria-label="Area"><option value="">All areas</option><option value="home">Del Mar to Carlsbad and La Jolla</option></select>
+          <input id="bSearch" type="search" placeholder="Search name or city" aria-label="Search businesses">
+        </div>
+      </div>
+      <p id="bizCount" class="muted small"></p>
+      <div id="bizList"></div>
+    </section>
     <p id="appMsg" class="msg" role="status"></p>
   </div>
 
@@ -169,6 +183,6 @@ If you'd rather keep the full [hours], I can do [price] if we get the contract s
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
-  <script src="/studio/studio.js?v=9"></script>
+  <script src="/studio/studio.js?v=10"></script>
 </body>
 </html>

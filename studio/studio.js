@@ -17,7 +17,7 @@
     { id: 'closed', label: 'Closed', test: function (l) { return CLOSED.indexOf(l.status) > -1; } },
     { id: 'all', label: 'All', test: function () { return true; } }
   ];
-  var state = { leads: [], other: [], texts: {}, filter: 'action', open: {} };
+  var state = { leads: [], other: [], texts: {}, biz: [], bizFilter: 'start', filter: 'action', open: {} };
 
   function el(tag, attrs, kids) {
     var n = document.createElement(tag);
@@ -71,7 +71,8 @@
       sb.from('crm_users').select('user_id').limit(1),
       sb.from('pipeline').select('*').order('received_pt', { ascending: false }),
       sb.from('offline_bookings').select('*').order('id', { ascending: false }),
-      sb.from('lead_text_summary').select('*')
+      sb.from('lead_text_summary').select('*'),
+      sb.from('business_prospects').select('*').order('score', { ascending: false, nullsFirst: false })
     ]).then(function (r) {
       if (r[0].error || !r[0].data || !r[0].data.length) { show('denied'); return; }
       if (r[1].error || r[2].error) { show('app'); say('appMsg', 'Could not load the leads. Check the connection and reload.', true); return; }
@@ -80,6 +81,8 @@
       state.texts = {}; if (!r[3].error && r[3].data) r[3].data.forEach(function (t) { state.texts[t.phone10] = t; });
       // The reminder: the first load of a visit opens on the people she set a connect date for, if any are due.
       if (!state.loaded && state.leads.some(isDue)) state.filter = 'due';
+      // Businesses to approach. Separate from leads on purpose; if it fails to load, the rest of Studio still works.
+      state.biz = !r[4].error && r[4].data ? r[4].data : [];
       state.loaded = true;
       show('app'); renderAll();
     });
@@ -97,7 +100,7 @@
     return (booked[d] || []).filter(function (b) { return b.key !== l.lead_key; }).map(function (b) { return b.client; }).join(', ');
   }
 
-  function renderAll() { renderTiles(); renderChips(); renderCategories(); renderList(); renderUpcoming(); renderOther(); renderByJob(); }
+  function renderAll() { renderTiles(); renderChips(); renderCategories(); renderList(); renderUpcoming(); renderOther(); renderByJob(); renderBiz(); }
 
   function renderTiles() {
     var L = state.leads, booked = L.filter(function (l) { return l.status === 'Booked'; });
@@ -467,11 +470,109 @@
     box.appendChild(el('p', { class: 'muted small', text: 'Leads counts what people asked about. Booked and revenue use the job actually booked, and include bookings with no form.' }));
   }
 
+  // ---------- businesses to approach ----------
+  // Scored by ads-data/outreach/signals/prospects.py. She changes only status, dates, the monthly amount and notes.
+  var BIZ_STATUS = ['Not contacted', 'Messaged', 'Replied', 'Free shoot booked', 'Paying client', 'Not interested', 'Not a fit'];
+  var BIZ_HOME = ['La Jolla', 'Del Mar', 'Solana Beach', 'Encinitas', 'Carlsbad', 'Cardiff', 'Cardiff By The Sea', 'Leucadia', 'Rancho Santa Fe'];
+  var BIZ_PARTS = [['need', 'Need', 35], ['able_to_pay', 'Able to pay', 25], ['timing', 'Timing', 25], ['reachable', 'Reachable', 15]];
+  function bizFresh(b) { return b.status === 'Not contacted' && b.score !== null; }
+  function bizStart() { return state.biz.filter(function (b) { return bizFresh(b) && b.score >= 55; }).slice(0, 10); }
+  var BIZ_FILTERS = [
+    { id: 'start', label: 'Start here', rows: bizStart },
+    { id: 'due', label: 'Contact today', test: function (b) { return !!b.next_contact_on && b.next_contact_on <= today(); } },
+    { id: 'fresh', label: 'Not contacted', test: bizFresh },
+    { id: 'talking', label: 'In progress', test: function (b) { return ['Messaged', 'Replied', 'Free shoot booked'].indexOf(b.status) > -1; } },
+    { id: 'won', label: 'Paying', test: function (b) { return b.status === 'Paying client'; } },
+    { id: 'closed', label: 'Closed', test: function (b) { return b.status === 'Not interested' || b.status === 'Not a fit'; } },
+    { id: 'held', label: 'Left out', test: function (b) { return b.score === null && b.status === 'Not contacted'; } }
+  ];
+  function bizRows(f) { return f.rows ? f.rows() : state.biz.filter(f.test); }
+  function renderBizChips() {
+    var box = $('bizChips'); box.textContent = '';
+    BIZ_FILTERS.forEach(function (f) {
+      var b = el('button', { class: 'chip', type: 'button', 'aria-pressed': String(state.bizFilter === f.id), text: f.label + ' (' + bizRows(f).length + ')' });
+      b.addEventListener('click', function () { state.bizFilter = f.id; renderBiz(); });
+      box.appendChild(b);
+    });
+  }
+  function webLink(u) { return /^https?:\/\//i.test(u || '') ? u : null; }
+  function bizBody(b) {
+    var tel = digits(b.phone), site = webLink(b.website), map = webLink(b.maps_url), look = b.signals && b.signals.licence ? webLink(b.signals.licence.lookup) : null;
+    var actions = el('div', { class: 'actions' }, [
+      b.instagram ? el('a', { href: 'https://www.instagram.com/' + encodeURIComponent(b.instagram) + '/', target: '_blank', rel: 'noopener', text: 'Instagram' }) : null,
+      site ? el('a', { href: site, target: '_blank', rel: 'noopener', text: 'Website' }) : null,
+      b.email ? el('a', { href: 'mailto:' + encodeURIComponent(b.email).replace('%40', '@'), text: 'Email' }) : null,
+      tel ? el('a', { href: 'tel:' + tel, text: 'Call' }) : null,
+      map ? el('a', { href: map, target: '_blank', rel: 'noopener', text: 'Map' }) : null,
+      look ? el('a', { href: look, target: '_blank', rel: 'noopener', text: 'Licence record' }) : null]);
+    var why = el('ul', { class: 'why' }); (b.reasons || []).forEach(function (r) { if (r) why.appendChild(el('li', { text: r })); });
+    var parts = b.score_parts ? el('p', { class: 'muted small', text: BIZ_PARTS.map(function (p) { return p[1] + ' ' + (b.score_parts[p[0]] || 0) + ' of ' + p[2]; }).join(' · ') }) : null;
+    var facts = el('dl', { class: 'facts' });
+    [['What to offer', b.offer], ['Left out because', b.excluded_reason], ['Address', b.address], ['Email', b.email], ['Phone', b.phone], ['Found through', b.source]].forEach(function (f) {
+      if (!f[1]) return; facts.appendChild(el('dt', { text: f[0] })); facts.appendChild(el('dd', { text: String(f[1]) }));
+    });
+    var status = el('select', {}); BIZ_STATUS.forEach(function (s) { option(status, s, s); }); status.value = b.status;
+    var contact = el('input', { type: 'date' }); contact.value = b.last_contact_at || '';
+    var todayBtn = el('button', { type: 'button', class: 'btn ghost', text: 'Today' }); todayBtn.addEventListener('click', function () { contact.value = today(); });
+    var next = el('input', { type: 'date' }); next.value = b.next_contact_on || '';
+    var clearBtn = el('button', { type: 'button', class: 'btn ghost', text: 'Clear' }); clearBtn.addEventListener('click', function () { next.value = ''; });
+    var amount = el('input', { type: 'number', min: '0', step: '1', inputmode: 'numeric', placeholder: 'Only once they pay' }); if (Number(b.monthly_amount)) amount.value = Math.round(Number(b.monthly_amount));
+    var note = el('textarea', { placeholder: 'Who you spoke to, what they said, what is next' }); note.value = b.note || '';
+    var save = el('button', { type: 'submit', class: 'btn', text: 'Save' }), saved = el('span', { class: 'saved', role: 'status' });
+    var form = el('form', { class: 'edit' }, [field('Status', status), field('Paying per month ($)', amount),
+      field('Last contacted', el('div', { class: 'with-btn' }, [contact, todayBtn])), field('Contact again on', el('div', { class: 'with-btn' }, [next, clearBtn])), field('Notes', note, 'wide'), el('div', { class: 'save wide' }, [save, saved])]);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var row = { status: status.value, last_contact_at: contact.value || null, next_contact_on: next.value || null, monthly_amount: Number(amount.value) > 0 ? Number(amount.value) : null,
+        note: note.value.trim() || null, updated_at: new Date().toISOString() };
+      save.disabled = true; saved.textContent = 'Saving...'; saved.className = 'saved';
+      sb.from('business_prospects').update(row).eq('id', b.id).select('id').then(function (r) {
+        save.disabled = false;
+        if (r.error || !r.data || !r.data.length) { saved.textContent = 'Not saved. Try again.'; saved.className = 'saved err'; return; }
+        Object.keys(row).forEach(function (k) { b[k] = row[k]; });
+        delete state.open['biz:' + b.id]; renderBiz();
+      });
+    });
+    return el('div', { class: 'body' }, [actions, el('label', { text: 'Why this one' }), why, parts, facts, form]);
+  }
+  function bizCard(b) {
+    var cls = b.status === 'Paying client' ? 'booked' : b.status === 'Not interested' || b.status === 'Not a fit' || b.score === null ? 'closed' : b.status === 'Not contacted' ? 'new' : '';
+    var due = b.next_contact_on && b.next_contact_on <= today();
+    var card = el('details', { class: 'card' }, [el('summary', {}, [
+      el('div', { class: 'line1' }, [el('span', { class: 'name' }, [b.score !== null ? el('span', { class: 'score' + (b.score >= 75 ? ' top' : ''), text: String(b.score) }) : null, b.name]), el('span', { class: 'status ' + cls, text: b.score === null && b.status === 'Not contacted' ? 'Left out' : b.status })]),
+      el('div', { class: 'meta' }, [el('span', { class: 'cat', text: (b.kind || 'business').replace(/^./, function (c) { return c.toUpperCase(); }) }), b.city ? el('span', { text: b.city }) : null,
+        b.source !== 'Target list' ? el('span', { class: 'tt', text: b.source }) : null,
+        b.next_contact_on ? el('span', { class: due ? 'soon' : '', text: (due ? 'Contact was due ' : 'Contact on ') + niceDate(b.next_contact_on) }) : null,
+        b.offer ? el('span', { text: b.offer }) : b.excluded_reason ? el('span', { text: b.excluded_reason }) : null])])]);
+    var key = 'biz:' + b.id;
+    if (state.open[key]) card.open = true;
+    card.addEventListener('toggle', function () { state.open[key] = card.open; if (card.open && !card.dataset.built) { card.dataset.built = '1'; card.appendChild(bizBody(b)); } });
+    if (card.open) { card.dataset.built = '1'; card.appendChild(bizBody(b)); }
+    return card;
+  }
+  function renderBiz() {
+    renderBizChips();
+    var f = BIZ_FILTERS.filter(function (x) { return x.id === state.bizFilter; })[0], src = $('bSource').value, area = $('bArea').value, q = $('bSearch').value.trim().toLowerCase();
+    var rows = bizRows(f).filter(function (b) {
+      if (src && b.source !== src) return false;
+      if (area && BIZ_HOME.indexOf(b.city) === -1) return false;
+      if (q && [b.name, b.city, b.kind, b.note].join(' ').toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+    var box = $('bizList'); box.textContent = '';
+    $('bizCount').textContent = rows.length + (rows.length === 1 ? ' business' : ' businesses') + (f.id === 'start' ? ', the ten highest scores you have not contacted yet' : '');
+    rows.forEach(function (b) { box.appendChild(bizCard(b)); });
+    if (!rows.length) box.appendChild(el('p', { class: 'muted', text: 'Nothing here.' }));
+  }
+  $('bSource').addEventListener('change', renderBiz);
+  $('bArea').addEventListener('change', renderBiz);
+  $('bSearch').addEventListener('input', renderBiz);
+
   // ---------- tabs ----------
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
     b.addEventListener('click', function () {
       Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.setAttribute('aria-selected', String(x === b)); });
-      ['leads', 'upcoming', 'other', 'byjob', 'guide'].forEach(function (t) { $('tab-' + t).hidden = t !== b.dataset.tab; });
+      ['leads', 'upcoming', 'other', 'byjob', 'guide', 'biz'].forEach(function (t) { $('tab-' + t).hidden = t !== b.dataset.tab; });
     });
   });
 
@@ -488,7 +589,7 @@
   // Skipped while a card is open so nothing she is typing gets replaced.
   function refresh() {
     if (!started || document.visibilityState !== 'visible' || $('app').hidden) return;
-    if (document.querySelector('#list details[open], #otherList details[open], #otherList [data-fresh], #upcomingList details[open], #upcomingList [data-fresh]')) return;
+    if (document.querySelector('#list details[open], #otherList details[open], #otherList [data-fresh], #upcomingList details[open], #upcomingList [data-fresh], #bizList details[open]')) return;
     load();
   }
   document.addEventListener('visibilitychange', refresh);
